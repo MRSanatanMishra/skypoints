@@ -1,0 +1,30 @@
+{
+  "member_profile_flat_file": {
+    "delimiter": "|",
+    "header_marker": "H",
+    "detail_marker": "D",
+    "primary_key": "Member_Id",
+    "note": "Spec marks Member_Name as Key=Y and lists 11 columns including Post_Code; actual daily flat file omits Post_Code (10 data columns) and Member_Id is enforced as the true unique business key.",
+    "columns": [
+      { "name": "Member_Name", "type": "STRING", "max_length": 255, "mandatory": true },
+      { "name": "Member_Id", "type": "STRING", "max_length": 18, "mandatory": true, "unique": true },
+      { "name": "Enrollment_Date", "type": "DATE", "format": "%Y%m%d", "mandatory": true },
+      { "name": "Last_Flight_Date", "type": "DATE", "format": "%Y%m%d", "mandatory": false },
+      { "name": "Tier_Code", "type": "STRING", "max_length": 5, "mandatory": false, "allowed": ["SLV", "GLD", "PLT"] },
+      { "name": "Agent_Name", "type": "STRING", "max_length": 255, "mandatory": false },
+      { "name": "State", "type": "STRING", "max_length": 5, "mandatory": false },
+      { "name": "Country", "type": "STRING", "max_length": 5, "mandatory": false },
+      { "name": "DOB", "type": "DATE", "format": "%m%d%Y", "mandatory": false },
+      { "name": "Is_Active", "type": "STRING", "max_length": 1, "mandatory": false, "allowed": ["A", "I"] }
+    ],
+    "optional_spec_columns": [
+      { "name": "Post_Code", "type": "INT", "max_length": 5, "mandatory": false }
+    ]
+  },
+  "redemption_json_feed": {
+    "primary_key": "txn_id",
+    "required_root_fields": ["member_id", "feed_date", "redemptions"],
+    "required_item_fields": ["txn_id", "txn_date", "partner", "miles_redeemed", "status"],
+    "allowed_statuses": ["COMPLETED", "PENDING", "FAILED", "CANCELLED"]
+  }
+}

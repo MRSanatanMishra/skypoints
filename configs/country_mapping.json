@@ -1,0 +1,49 @@
+{
+  "country_normalization": {
+    "IND": {
+      "country_name": "India",
+      "iso3": "IND",
+      "target_table": "Table_India"
+    },
+    "INDIA": {
+      "country_name": "India",
+      "iso3": "IND",
+      "target_table": "Table_India"
+    },
+    "USA": {
+      "country_name": "USA",
+      "iso3": "USA",
+      "target_table": "Table_USA"
+    },
+    "US": {
+      "country_name": "USA",
+      "iso3": "USA",
+      "target_table": "Table_USA"
+    },
+    "PHIL": {
+      "country_name": "Philippines",
+      "iso3": "PHL",
+      "target_table": "Table_Philippines"
+    },
+    "PHL": {
+      "country_name": "Philippines",
+      "iso3": "PHL",
+      "target_table": "Table_Philippines"
+    },
+    "CAN": {
+      "country_name": "Canada",
+      "iso3": "CAN",
+      "target_table": "Table_Canada"
+    },
+    "AU": {
+      "country_name": "Australia",
+      "iso3": "AUS",
+      "target_table": "Table_Australia"
+    },
+    "AUS": {
+      "country_name": "Australia",
+      "iso3": "AUS",
+      "target_table": "Table_Australia"
+    }
+  }
+}
