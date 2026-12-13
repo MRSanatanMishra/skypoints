@@ -25,7 +25,7 @@ skypoints/
 │   ├── country_mapping.json              # Canonical country -> ISO3 -> Table_<Country> routing
 │   └── schemas.json                      # Flat-file & JSON contracts (Member_Id as primary key)
 ├── data/
-│   ├── landing/                          # Drop new daily flat files (.txt/.csv) & JSON feeds here
+│   ├── landing/                          # Drop new daily flat files (.txt/.csv/.xlsx) & JSON feeds here
 │   └── archive/                          # Processed landing files auto-moved to archive/<feed_date>/
 ├── ddl/
 │   ├── 01_raw_landing.sql                # Bronze raw string & JSON payload Delta tables
@@ -34,7 +34,7 @@ skypoints/
 ├── docs/
 │   └── architecture.md                   # ADRs, million-row scaling, join design & data anomaly catalog
 ├── src/
-│   ├── ingest/readers.py                 # Pipe flat-file, partner CSV & JSON feed readers
+│   ├── ingest/readers.py                 # Pipe flat-file, partner CSV, Excel (.xlsx) & JSON feed readers
 │   ├── validation/date_parser.py         # Strict date parsing (catches unpadded/invalid dates)
 │   ├── validation/validators.py          # Mandatory, key uniqueness, domain & quarantine checks
 │   ├── transform/member_merge.py         # Country-split latest-record-wins & move audit logic
@@ -60,7 +60,7 @@ python -m unittest discover -s tests -v
 ```
 
 ### 2. Run on New Files Dropped in `data/landing/`
-Upload new `.txt`/`.csv` member feeds and `.json` redemption feeds into `data/landing/`, then run:
+Upload new `.txt`/`.csv`/`.xlsx` member feeds and `.json` redemption feeds into `data/landing/`, then run:
 ```powershell
 python -m src.local_pipeline --feed-date 2024-01-17
 ```

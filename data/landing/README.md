@@ -2,7 +2,7 @@
 
 Drop new daily input files here before running the pipeline:
 
-- **Member profile flat files** (`.txt`, pipe-delimited `|H|`/`|D|`) or **partner CSVs** (`.csv`)
+- **Member profile flat files** (`.txt`, pipe-delimited `|H|`/`|D|`), **partner CSVs** (`.csv`), or **Excel workbooks** (`.xlsx`, e.g., `AUS.xlsx`)
 - **Partner redemption feeds** (`.json`)
 
 Then run:

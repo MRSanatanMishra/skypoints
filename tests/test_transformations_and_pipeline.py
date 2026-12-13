@@ -158,6 +158,26 @@ class TestCountrySplitAndPipeline(unittest.TestCase):
             self.assertEqual(second.redemption_valid_rows, 0)
             self.assertEqual(second.archived_files, [])
 
+    def test_landing_batch_ingests_country_named_csv_and_xlsx_without_id_collision(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data_root = Path(tmp)
+            landing = data_root / "landing"
+            landing.mkdir(parents=True, exist_ok=True)
+            for fname in ("USA.csv", "IND.csv", "AUS.xlsx"):
+                (landing / fname).write_bytes((SAMPLE_DIR / fname).read_bytes())
+
+            res = run_landing_batch(feed_date="2024-01-15", data_root=data_root)
+            self.assertEqual(res.bronze_member_rows, 9)
+            self.assertEqual(res.silver_valid_members, 6)
+            self.assertEqual(res.silver_quarantined_rows, 3)
+            self.assertIsNotNone(res.country_split)
+            assert res.country_split is not None
+            self.assertEqual(
+                res.country_split.country_table_counts,
+                {"Table_Australia": 2, "Table_India": 3, "Table_USA": 1},
+            )
+            self.assertEqual(len(res.archived_files), 3)
+
 
 if __name__ == "__main__":
     unittest.main()

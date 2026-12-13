@@ -15,8 +15,7 @@ from typing import Iterable
 from src.ingest.readers import (
     RawMemberRecord,
     RawRedemptionEnvelope,
-    read_member_flat_file,
-    read_partner_csv,
+    read_member_file,
     read_redemption_json,
 )
 from src.local_pipeline import archive_processed_files, discover_landing_files
@@ -145,13 +144,10 @@ def run_databricks_batch(
     country_map = load_country_mapping()
     country_table_names = sorted({info.target_table for info in country_map.values()})
 
-    # 2. Land & validate member profiles (supports flat files & partner CSVs)
+    # 2. Land & validate member profiles (supports flat files, partner CSVs & XLSX)
     raw_members: list[RawMemberRecord] = []
     for path in member_files:
-        if path.suffix.lower() == ".csv":
-            raw_members.extend(read_partner_csv(path, feed_date))
-        else:
-            raw_members.extend(read_member_flat_file(path, feed_date))
+        raw_members.extend(read_member_file(path, feed_date))
 
     if raw_members:
         bronze_df = (

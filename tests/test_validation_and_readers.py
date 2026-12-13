@@ -7,8 +7,10 @@ import unittest
 from pathlib import Path
 
 from src.ingest.readers import (
+    read_member_file,
     read_member_flat_file,
     read_partner_csv,
+    read_partner_xlsx,
     read_redemption_json,
 )
 from src.utils.config import PROJECT_ROOT
@@ -77,6 +79,32 @@ class TestDateParserAndReaders(unittest.TestCase):
         dirty_strict = validate_member_batch(dirty_raw, require_country=True)
         self.assertEqual(len(dirty_strict.valid_records), 0)
         self.assertEqual(len(dirty_strict.quarantined_records), 3)
+
+    def test_country_named_csv_and_xlsx_infer_country_and_scope_ids(self) -> None:
+        usa_raw = read_member_file(SAMPLE_DIR / "USA.csv", "2024-01-15")
+        ind_raw = read_member_file(SAMPLE_DIR / "IND.csv", "2024-01-15")
+        aus_raw = read_partner_xlsx(SAMPLE_DIR / "AUS.xlsx", "2024-01-15")
+
+        res = validate_member_batch(usa_raw + ind_raw + aus_raw, require_country=True)
+        valid_ids = {r.member_id: r for r in res.valid_records}
+
+        # Valid rows: USA-3 (Mike), IND-1/2/3 (Vikas, Rahul, Sameer), AUS-1/3 (Mike, Cristina)
+        self.assertEqual(set(valid_ids.keys()), {"USA-3", "IND-1", "IND-2", "IND-3", "AUS-1", "AUS-3"})
+        self.assertEqual(valid_ids["USA-3"].target_table, "Table_USA")
+        self.assertEqual(valid_ids["IND-1"].target_table, "Table_India")
+        self.assertEqual(valid_ids["AUS-1"].target_table, "Table_Australia")
+        self.assertIsNone(valid_ids["AUS-1"].age)  # NULL DOB
+
+        # Quarantined: USA-1 (6152022), USA-2 (1052022), AUS-2 (2021-13-13)
+        q_by_key = {q.record_key: q.rule_code for q in res.quarantined_records}
+        self.assertEqual(
+            q_by_key,
+            {
+                "USA-1": "AMBIGUOUS_OR_UNPADDED_DATE",
+                "USA-2": "AMBIGUOUS_OR_UNPADDED_DATE",
+                "AUS-2": "INVALID_DATE",
+            },
+        )
 
 
 class TestValidationRules(unittest.TestCase):

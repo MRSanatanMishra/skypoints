@@ -18,8 +18,7 @@ from typing import Any
 from src.ingest.readers import (
     RawMemberRecord,
     RawRedemptionEnvelope,
-    read_member_flat_file,
-    read_partner_csv,
+    read_member_file,
     read_redemption_json,
 )
 from src.transform.member_merge import (
@@ -73,7 +72,7 @@ def _ensure_lakehouse_dirs(data_root: Path) -> dict[str, Path]:
 
 
 def discover_landing_files(landing_dir: Path) -> tuple[list[Path], list[Path]]:
-    """Discover member (.txt/.csv) and redemption (.json) files in landing_dir."""
+    """Discover member (.txt/.csv/.xlsx) and redemption (.json) files in landing_dir."""
     if not landing_dir.exists():
         return [], []
 
@@ -83,7 +82,7 @@ def discover_landing_files(landing_dir: Path) -> tuple[list[Path], list[Path]]:
         if not path.is_file() or path.name.startswith("."):
             continue
         suffix = path.suffix.lower()
-        if suffix in {".txt", ".csv"}:
+        if suffix in {".txt", ".csv", ".xlsx"}:
             member_files.append(path)
         elif suffix == ".json":
             redemption_files.append(path)
@@ -199,10 +198,7 @@ def run_daily_batch(
     # 1. BRONZE INGESTION
     raw_members: list[RawMemberRecord] = []
     for file_path in m_files:
-        if file_path.suffix.lower() == ".csv":
-            raw_members.extend(read_partner_csv(file_path, feed_date))
-        else:
-            raw_members.extend(read_member_flat_file(file_path, feed_date))
+        raw_members.extend(read_member_file(file_path, feed_date))
 
     if raw_members:
         _append_csv(
