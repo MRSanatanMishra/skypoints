@@ -36,8 +36,8 @@ flowchart LR
   - The member's row is **removed** from the old `Table_<OldCountry>` so a member never appears active in two countries simultaneously.
   - An immutable audit record is appended to `member_country_history` (local) / tracked via Delta Change Data Feed (`delta.enableChangeDataFeed = true`), preserving full movement history.
 
-### ADR-3: Designing for Billions of Records / Day
-- **Lossless Bronze Landing:** `ddl/01_raw_landing.sql` stores all incoming fields as `STRING` partitioned by `_feed_date`. Corrupted dates or schema drift never abort ingestion of billions of valid rows.
+### ADR-3: Designing for Millions of Records / Day
+- **Lossless Bronze Landing:** `ddl/01_raw_landing.sql` stores all incoming fields as `STRING` partitioned by `_feed_date`. Corrupted dates or schema drift never abort ingestion of millions of valid rows.
 - **Row-Level Quarantine:** Bad rows are diverted to `silver.err_quarantine` with `rule_code`, `error_reason`, and `raw_record` instead of failing the batch.
 - **Incremental `MERGE` & Clustering:** Instead of full-table overwrites, Gold tables use Delta `MERGE INTO` with **Liquid Clustering** (`CLUSTER BY (country_name, member_id)` on `dim_members_current`, `CLUSTER BY (feed_date, member_id)` on `fct_redemptions`) and `delta.autoOptimize` enabled.
 - **Dual Execution Modes (Zero-Infra Local + Production Databricks):**

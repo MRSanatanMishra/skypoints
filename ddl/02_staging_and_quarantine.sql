@@ -46,7 +46,7 @@ TBLPROPERTIES (
 -- 2. Data Quality Quarantine Table
 -- Design notes:
 --   * Captures rows failing mandatory, key-uniqueness, date-parsing, country
---     mapping, or domain validations without halting billion-row batches.
+--     mapping, or domain validations without halting million-row batches.
 CREATE TABLE IF NOT EXISTS silver.err_quarantine (
     quarantine_id      STRING    NOT NULL,
     source_feed        STRING    NOT NULL COMMENT 'member_profile | redemption_json',

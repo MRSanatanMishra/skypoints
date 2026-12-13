@@ -72,7 +72,7 @@ def join_redemptions_with_members(
 
     Architectural note:
       * Joining against canonical `gold.dim_members_current` avoids scanning and
-        UNION-ing dozens of separate `Table_<Country>` tables at billion-row scale.
+        UNION-ing dozens of separate `Table_<Country>` tables at million-row scale.
       * Using a LEFT JOIN ensures financial mileage redemptions are never dropped
         if a member profile arrives late; instead, `is_orphan_member=True` flags
         unmatched rows for downstream reconciliation.

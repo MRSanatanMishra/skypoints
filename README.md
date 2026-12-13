@@ -31,7 +31,7 @@ skypoints/
 │   ├── 02_staging_and_quarantine.sql     # Silver stg_members, err_quarantine, fct_redemptions
 │   └── 03_target_country_tables.sql      # Gold dim_members_current, Table_<Country>, enriched view
 ├── docs/
-│   └── architecture.md                   # ADRs, billion-row scaling, join design & data anomaly catalog
+│   └── architecture.md                   # ADRs, million-row scaling, join design & data anomaly catalog
 ├── src/
 │   ├── ingest/readers.py                 # Pipe flat-file, partner CSV & JSON feed readers
 │   ├── validation/date_parser.py         # Strict date parsing (catches unpadded/invalid dates)
@@ -73,4 +73,4 @@ spark-submit -m src.databricks_pipeline --demo
 spark-submit -m src.databricks_pipeline --feed-date 2024-01-16 --members data/sample/members_day2.txt --redemptions data/sample/redemptions_day2.json
 ```
 
-See [docs/architecture.md](docs/architecture.md) for full Architecture Decision Records (ADRs), billion-row scaling design, and the catalog of data issues caught from the assessment samples.
+See [docs/architecture.md](docs/architecture.md) for full Architecture Decision Records (ADRs), million-row scaling design, and the catalog of data issues caught from the assessment samples.
