@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS gold.dim_members_current (
     state              STRING,
     country_code       STRING    NOT NULL,
     country_name       STRING    NOT NULL,
+    target_table       STRING    NOT NULL,
     post_code          INT,
     dob                DATE,
     age                INT,

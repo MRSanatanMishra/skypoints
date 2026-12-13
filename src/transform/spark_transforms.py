@@ -100,15 +100,38 @@ def merge_country_split_delta(
     moved_df.unpersist()
 
     # 2. Upsert into canonical gold.dim_members_current (latest feed wins)
+    dim_cols = {
+        "member_id": "s.member_id",
+        "member_name": "s.member_name",
+        "enrollment_date": "s.enrollment_date",
+        "last_flight_date": "s.last_flight_date",
+        "tier_code": "s.tier_code",
+        "agent_name": "s.agent_name",
+        "state": "s.state",
+        "country_code": "s.country_code",
+        "country_name": "s.country_name",
+        "target_table": "s.target_table",
+        "post_code": "s.post_code",
+        "dob": "s.dob",
+        "age": "s.age",
+        "stale_member": "s.stale_member",
+        "is_active": "s.is_active",
+        "account_type": "s.account_type",
+        "last_feed_date": "s.feed_date",
+        "_updated_at": "s._processed_at",
+    }
     (
         dim_tbl.alias("t")
         .merge(stg_df.alias("s"), "t.member_id = s.member_id")
-        .whenMatchedUpdateAll(condition="s.feed_date >= t.last_feed_date")
-        .whenNotMatchedInsertAll()
+        .whenMatchedUpdate(condition="s.feed_date >= t.last_feed_date", set=dim_cols)
+        .whenNotMatchedInsert(values=dim_cols)
         .execute()
     )
 
     # 3. Upsert each country slice into gold.Table_<Country>
+    country_cols = {
+        k: v for k, v in dim_cols.items() if k not in {"country_name", "target_table"}
+    }
     for tbl_name in country_table_names:
         slice_df = stg_df.filter(F.col("target_table") == F.lit(tbl_name))
         if not slice_df.isEmpty():
@@ -117,8 +140,8 @@ def merge_country_split_delta(
             (
                 country_delta.alias("t")
                 .merge(slice_df.alias("s"), "t.member_id = s.member_id")
-                .whenMatchedUpdateAll(condition="s.feed_date >= t.last_feed_date")
-                .whenNotMatchedInsertAll()
+                .whenMatchedUpdate(condition="s.feed_date >= t.last_feed_date", set=country_cols)
+                .whenNotMatchedInsert(values=country_cols)
                 .execute()
             )
 
