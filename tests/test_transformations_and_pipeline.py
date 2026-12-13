@@ -8,13 +8,13 @@ import unittest
 from datetime import date
 from pathlib import Path
 
-from src.local_pipeline import run_daily_batch
+from src.local_pipeline import run_daily_batch, run_landing_batch
 from src.transform.member_merge import apply_country_split_latest_wins
 from src.utils.config import PROJECT_ROOT
 from src.validation.validators import ValidatedMember
 
 
-SAMPLE_DIR = PROJECT_ROOT / "data" / "sample"
+SAMPLE_DIR = PROJECT_ROOT / "tests" / "fixtures"
 
 
 def _make_member(
@@ -130,6 +130,33 @@ class TestCountrySplitAndPipeline(unittest.TestCase):
             assert day2_rerun.country_split is not None
             self.assertEqual(day2_rerun.country_split.country_table_counts["Table_India"], 3)
             self.assertEqual(day2_rerun.enriched_redemption_rows, 3)
+
+    def test_landing_zone_auto_discovery_and_archival(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data_root = Path(tmp)
+            landing = data_root / "landing"
+            landing.mkdir(parents=True, exist_ok=True)
+            (landing / "members_day1.txt").write_text(
+                (SAMPLE_DIR / "members_day1.txt").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            (landing / "redemptions_day1.json").write_text(
+                (SAMPLE_DIR / "redemptions_day1.json").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+
+            first = run_landing_batch(feed_date="2024-01-15", data_root=data_root)
+            self.assertEqual(first.silver_valid_members, 5)
+            self.assertEqual(len(first.archived_files), 2)
+            self.assertFalse((landing / "members_day1.txt").exists())
+            self.assertTrue((data_root / "archive" / "2024-01-15" / "members_day1.txt").exists())
+            self.assertTrue((data_root / "archive" / "2024-01-15" / "redemptions_day1.json").exists())
+
+            # Re-running the next day finds empty landing zone -> 0 duplicate records processed
+            second = run_landing_batch(feed_date="2024-01-16", data_root=data_root)
+            self.assertEqual(second.bronze_member_rows, 0)
+            self.assertEqual(second.redemption_valid_rows, 0)
+            self.assertEqual(second.archived_files, [])
 
 
 if __name__ == "__main__":

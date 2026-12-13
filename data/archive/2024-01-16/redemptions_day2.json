@@ -1,0 +1,28 @@
+[
+  {
+    "member_id": "223457",
+    "feed_date": "20240116",
+    "redemptions": [
+      {
+        "txn_id": "RX10092",
+        "txn_date": "20240113",
+        "partner": "SkyPoints",
+        "miles_redeemed": 5000,
+        "status": "COMPLETED"
+      }
+    ]
+  },
+  {
+    "member_id": "999999",
+    "feed_date": "20240116",
+    "redemptions": [
+      {
+        "txn_id": "RX10099",
+        "txn_date": "20240115",
+        "partner": "AeroLink",
+        "miles_redeemed": 2500,
+        "status": "COMPLETED"
+      }
+    ]
+  }
+]

@@ -4,8 +4,10 @@
 
 ```mermaid
 flowchart LR
-    A["Daily Member Flat File (|H|/|D|) & Partner CSVs"] --> B["Bronze: raw_member_profiles (All STRING)"]
-    C["Partner JSON Redemption Feeds"] --> D["Bronze: raw_redemption_feeds (raw_payload STRING)"]
+    A["data/landing/ (Flat File |H|/|D| & Partner CSVs)"] --> B["Bronze: raw_member_profiles (All STRING)"]
+    C["data/landing/ (Partner JSON Redemptions)"] --> D["Bronze: raw_redemption_feeds (raw_payload STRING)"]
+    B -->|Archive on Success| AR["data/archive/&lt;feed_date&gt;/"]
+    D -->|Archive on Success| AR
     B --> E["Silver Validation Gate (src/validation/)"]
     D --> E
     E -->|Invalid / Schema Drift| Q["Silver: err_quarantine (Error Codes + Raw Row)"]

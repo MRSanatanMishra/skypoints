@@ -16,7 +16,7 @@ from src.validation.date_parser import parse_date_strict
 from src.validation.validators import validate_member_batch, validate_redemption_batch
 
 
-SAMPLE_DIR = PROJECT_ROOT / "data" / "sample"
+SAMPLE_DIR = PROJECT_ROOT / "tests" / "fixtures"
 
 
 class TestDateParserAndReaders(unittest.TestCase):

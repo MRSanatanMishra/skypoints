@@ -25,7 +25,8 @@ skypoints/
 │   ├── country_mapping.json              # Canonical country -> ISO3 -> Table_<Country> routing
 │   └── schemas.json                      # Flat-file & JSON contracts (Member_Id as primary key)
 ├── data/
-│   └── sample/                           # Day 1, Day 2, partner CSV drift & JSON sample feeds
+│   ├── landing/                          # Drop new daily flat files (.txt/.csv) & JSON feeds here
+│   └── archive/                          # Processed landing files auto-moved to archive/<feed_date>/
 ├── ddl/
 │   ├── 01_raw_landing.sql                # Bronze raw string & JSON payload Delta tables
 │   ├── 02_staging_and_quarantine.sql     # Silver stg_members, err_quarantine, fct_redemptions
@@ -42,8 +43,9 @@ skypoints/
 │   ├── local_pipeline.py                 # Runnable local Bronze -> Silver -> Gold CLI & demo
 │   └── databricks_pipeline.py            # Databricks Spark job CLI entrypoint
 └── tests/
+    ├── fixtures/                         # Immutable sample & edge-case CSV/JSON test inputs
     ├── test_validation_and_readers.py    # Unit tests for readers, dates & quarantine rules
-    └── test_transformations_and_pipeline.py # Country moves, stale feeds, joins & idempotency
+    └── test_transformations_and_pipeline.py # Country moves, archival, joins & idempotency
 ```
 
 ---
@@ -57,20 +59,27 @@ Requires **Python 3.12+** (zero extra packages needed for the local runner and t
 python -m unittest discover -s tests -v
 ```
 
-### 2. Run the 2-Day Live Demo
+### 2. Run on New Files Dropped in `data/landing/`
+Upload new `.txt`/`.csv` member feeds and `.json` redemption feeds into `data/landing/`, then run:
+```powershell
+python -m src.local_pipeline --feed-date 2024-01-17
+```
+Processed files are automatically moved to `data/archive/2024-01-17/` so subsequent runs never re-process them.
+
+### 3. Run the 2-Day Live Demo
 ```powershell
 python -m src.local_pipeline --demo
 ```
-This processes Day 1 (`2024-01-15`) and Day 2 (`2024-01-16`) sample feeds and writes inspectable outputs under `data/`:
+This stages Day 1 (`2024-01-15`) and Day 2 (`2024-01-16`) fixtures into `data/landing/`, processes them, archives them into `data/archive/`, and writes inspectable outputs under `data/`:
 - **Gold Country Tables:** `data/gold/Table_India.csv`, `data/gold/Table_USA.csv`, etc. (demonstrates member `223457` moving `Table_USA → Table_India` under latest-record-wins)
 - **Canonical State & Enriched Redemptions:** `data/gold/dim_members_current.csv`, `data/gold/redemptions_enriched.csv` (demonstrates `RX10092` updating `PENDING → COMPLETED` and orphan `RX10099` flagged)
 - **Quarantine Log & Move Audit:** `data/silver/err_quarantine.csv` (catches `2021-13-13` and missing `Member_Name`), `data/silver/member_country_history.csv`
 
-### 3. Run on Databricks (PySpark + Delta Lake)
+### 4. Run on Databricks (PySpark + Delta Lake)
 ```bash
 spark-submit -m src.databricks_pipeline --demo
-# Or for a custom daily feed:
-spark-submit -m src.databricks_pipeline --feed-date 2024-01-16 --members data/sample/members_day2.txt --redemptions data/sample/redemptions_day2.json
+# Or process files dropped in data/landing/ and archive automatically:
+spark-submit -m src.databricks_pipeline --feed-date 2024-01-17
 ```
 
 See [docs/architecture.md](docs/architecture.md) for full Architecture Decision Records (ADRs), million-row scaling design, and the catalog of data issues caught from the assessment samples.

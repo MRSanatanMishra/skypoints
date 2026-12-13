@@ -1,8 +1,8 @@
 """Local end-to-end orchestrator for the SkyPoints Medallion pipeline.
 
-Runs Bronze ingestion, Silver validation/quarantine, staging enrichment,
-country-split latest-record-wins merges, and JSON redemption joins locally
-using pure Python 3.12 with CSV/JSON state persistence under `data/`.
+Supports dropping daily feeds into `data/landing/`, running Bronze -> Silver -> Gold
+validation and latest-record-wins merges, and archiving processed files into
+`data/archive/<feed_date>/` so subsequent runs stay clean and non-redundant.
 """
 
 from __future__ import annotations
@@ -10,7 +10,8 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-from dataclasses import asdict, dataclass
+import shutil
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -54,11 +55,14 @@ class PipelineRunSummary:
     enriched_redemption_rows: int
     orphan_redemption_rows: int
     alerts: list[str]
+    archived_files: list[str] = field(default_factory=list)
 
 
 def _ensure_lakehouse_dirs(data_root: Path) -> dict[str, Path]:
-    """Idempotently initialize Bronze, Silver, and Gold local folders."""
+    """Idempotently initialize landing, archive, Bronze, Silver, and Gold folders."""
     layers = {
+        "landing": data_root / "landing",
+        "archive": data_root / "archive",
         "bronze": data_root / "bronze",
         "silver": data_root / "silver",
         "gold": data_root / "gold",
@@ -66,6 +70,54 @@ def _ensure_lakehouse_dirs(data_root: Path) -> dict[str, Path]:
     for folder in layers.values():
         folder.mkdir(parents=True, exist_ok=True)
     return layers
+
+
+def discover_landing_files(landing_dir: Path) -> tuple[list[Path], list[Path]]:
+    """Discover member (.txt/.csv) and redemption (.json) files in landing_dir."""
+    if not landing_dir.exists():
+        return [], []
+
+    member_files: list[Path] = []
+    redemption_files: list[Path] = []
+    for path in sorted(landing_dir.iterdir()):
+        if not path.is_file() or path.name.startswith("."):
+            continue
+        suffix = path.suffix.lower()
+        if suffix in {".txt", ".csv"}:
+            member_files.append(path)
+        elif suffix == ".json":
+            redemption_files.append(path)
+    return member_files, redemption_files
+
+
+def archive_processed_files(
+    files: list[Path],
+    archive_dir: Path,
+    feed_date: str,
+) -> list[str]:
+    """Move processed landing files into `data/archive/<feed_date>/`."""
+    if not files:
+        return []
+
+    dest_dir = archive_dir / feed_date
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    archived: list[str] = []
+
+    for src_path in files:
+        if not src_path.exists():
+            continue
+        dest_path = dest_dir / src_path.name
+        if dest_path.exists():
+            counter = 1
+            while True:
+                candidate = dest_dir / f"{src_path.stem}_{counter}{src_path.suffix}"
+                if not candidate.exists():
+                    dest_path = candidate
+                    break
+                counter += 1
+        shutil.move(str(src_path), str(dest_path))
+        archived.append(str(dest_path))
+    return archived
 
 
 def _load_json_state(path: Path, default: Any) -> Any:
@@ -119,6 +171,7 @@ def run_daily_batch(
     redemption_files: list[Path] | None = None,
     data_root: Path | None = None,
     require_country: bool = True,
+    archive_after_run: bool = False,
 ) -> PipelineRunSummary:
     """Execute one daily Bronze -> Silver -> Gold batch run idempotently."""
     root = data_root or (PROJECT_ROOT / "data")
@@ -140,9 +193,12 @@ def run_daily_batch(
         layers["silver"] / "_fct_redemptions_state.json", {}
     )
 
+    m_files = list(member_files or [])
+    r_files = list(redemption_files or [])
+
     # 1. BRONZE INGESTION
     raw_members: list[RawMemberRecord] = []
-    for file_path in member_files or []:
+    for file_path in m_files:
         if file_path.suffix.lower() == ".csv":
             raw_members.extend(read_partner_csv(file_path, feed_date))
         else:
@@ -156,7 +212,7 @@ def run_daily_batch(
         )
 
     raw_envelopes: list[RawRedemptionEnvelope] = []
-    for json_path in redemption_files or []:
+    for json_path in r_files:
         raw_envelopes.extend(read_redemption_json(json_path, feed_date))
 
     if raw_envelopes:
@@ -220,7 +276,6 @@ def run_daily_batch(
         if rows_by_id:
             _write_csv(table_path, list(rows_by_id.values()))
         elif table_path.exists():
-            # Keep empty header file if all members moved out of a country
             _write_csv(table_path, [], fieldnames=["member_id", "member_name", "country_code"])
 
     if move_history:
@@ -231,6 +286,15 @@ def run_daily_batch(
 
     if enriched_redemptions:
         _write_csv(layers["gold"] / "redemptions_enriched.csv", enriched_redemptions)
+
+    # 6. ARCHIVE PROCESSED INPUTS (when requested)
+    archived_files: list[str] = []
+    if archive_after_run:
+        archived_files = archive_processed_files(
+            m_files + r_files,
+            archive_dir=layers["archive"],
+            feed_date=feed_date,
+        )
 
     orphan_count = sum(1 for row in enriched_redemptions if row["is_orphan_member"])
 
@@ -246,13 +310,34 @@ def run_daily_batch(
         enriched_redemption_rows=len(enriched_redemptions),
         orphan_redemption_rows=orphan_count,
         alerts=member_val.alerts,
+        archived_files=archived_files,
+    )
+
+
+def run_landing_batch(
+    feed_date: str,
+    data_root: Path | None = None,
+    require_country: bool = True,
+) -> PipelineRunSummary:
+    """Discover files in `data/landing/`, process them, and archive to `data/archive/<feed_date>/`."""
+    root = data_root or (PROJECT_ROOT / "data")
+    layers = _ensure_lakehouse_dirs(root)
+    member_files, redemption_files = discover_landing_files(layers["landing"])
+    return run_daily_batch(
+        feed_date=feed_date,
+        member_files=member_files,
+        redemption_files=redemption_files,
+        data_root=root,
+        require_country=require_country,
+        archive_after_run=True,
     )
 
 
 def run_demo(clean_state: bool = True) -> list[PipelineRunSummary]:
-    """Run the 2-day sample demonstration showcasing moves, quarantine, and joins."""
-    sample_dir = PROJECT_ROOT / "data" / "sample"
+    """Run the 2-day demo via `data/landing/` -> Bronze/Silver/Gold -> `data/archive/`."""
+    fixtures_dir = PROJECT_ROOT / "tests" / "fixtures"
     data_root = PROJECT_ROOT / "data"
+    layers = _ensure_lakehouse_dirs(data_root)
 
     if clean_state:
         for layer in ("bronze", "silver", "gold"):
@@ -261,56 +346,67 @@ def run_demo(clean_state: bool = True) -> list[PipelineRunSummary]:
                 for item in layer_dir.rglob("*"):
                     if item.is_file():
                         item.unlink()
+        for day in ("2024-01-15", "2024-01-16"):
+            day_arch = layers["archive"] / day
+            if day_arch.exists():
+                shutil.rmtree(day_arch)
 
-    day1 = run_daily_batch(
-        feed_date="2024-01-15",
-        member_files=[sample_dir / "members_day1.txt"],
-        redemption_files=[sample_dir / "redemptions_day1.json"],
-        data_root=data_root,
-    )
-    day2 = run_daily_batch(
-        feed_date="2024-01-16",
-        member_files=[sample_dir / "members_day2.txt"],
-        redemption_files=[sample_dir / "redemptions_day2.json"],
-        data_root=data_root,
-    )
+    # Stage Day 1 into landing/, process, and archive
+    shutil.copy2(fixtures_dir / "members_day1.txt", layers["landing"] / "members_day1.txt")
+    shutil.copy2(fixtures_dir / "redemptions_day1.json", layers["landing"] / "redemptions_day1.json")
+    day1 = run_landing_batch(feed_date="2024-01-15", data_root=data_root)
+
+    # Stage Day 2 into landing/, process, and archive
+    shutil.copy2(fixtures_dir / "members_day2.txt", layers["landing"] / "members_day2.txt")
+    shutil.copy2(fixtures_dir / "redemptions_day2.json", layers["landing"] / "redemptions_day2.json")
+    day2 = run_landing_batch(feed_date="2024-01-16", data_root=data_root)
+
     return [day1, day2]
+
+
+def _print_summary(s: PipelineRunSummary) -> None:
+    print(f"\n=== Feed Date: {s.feed_date} ===")
+    print(
+        f"Members -> Bronze: {s.bronze_member_rows}, "
+        f"Silver Valid: {s.silver_valid_members}, "
+        f"Quarantined: {s.silver_quarantined_rows}"
+    )
+    if s.country_split:
+        print(
+            f"Gold Sync -> Inserted: {s.country_split.inserted_count}, "
+            f"Updated: {s.country_split.updated_count}, "
+            f"Moves: {len(s.country_split.country_moves)}, "
+            f"Tables: {s.country_split.country_table_counts}"
+        )
+        for mv in s.country_split.country_moves:
+            print(f"  [MOVE] Member {mv.member_id}: {mv.previous_table} -> {mv.new_table}")
+    print(
+        f"Redemptions -> Valid: {s.redemption_valid_rows}, "
+        f"Total Enriched: {s.enriched_redemption_rows}, "
+        f"Orphans: {s.orphan_redemption_rows}"
+    )
+    if s.archived_files:
+        print(f"Archived -> {[Path(p).name for p in s.archived_files]}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="SkyPoints Local Loyalty Pipeline")
     parser.add_argument("--demo", action="store_true", help="Run Day 1 + Day 2 sample demo")
     parser.add_argument("--feed-date", help="Feed date (YYYY-MM-DD)")
-    parser.add_argument("--members", nargs="*", default=[], help="Member flat/CSV files")
-    parser.add_argument("--redemptions", nargs="*", default=[], help="Redemption JSON files")
+    parser.add_argument("--members", nargs="*", default=[], help="Optional explicit member files")
+    parser.add_argument(
+        "--redemptions", nargs="*", default=[], help="Optional explicit redemption JSON files"
+    )
     args = parser.parse_args()
 
     if args.demo or not args.feed_date:
-        summaries = run_demo(clean_state=True)
-        for s in summaries:
-            print(f"\n=== Feed Date: {s.feed_date} ===")
-            print(
-                f"Members -> Bronze: {s.bronze_member_rows}, "
-                f"Silver Valid: {s.silver_valid_members}, "
-                f"Quarantined: {s.silver_quarantined_rows}"
-            )
-            if s.country_split:
-                print(
-                    f"Gold Sync -> Inserted: {s.country_split.inserted_count}, "
-                    f"Updated: {s.country_split.updated_count}, "
-                    f"Moves: {len(s.country_split.country_moves)}, "
-                    f"Tables: {s.country_split.country_table_counts}"
-                )
-                for mv in s.country_split.country_moves:
-                    print(
-                        f"  [MOVE] Member {mv.member_id}: "
-                        f"{mv.previous_table} -> {mv.new_table}"
-                    )
-            print(
-                f"Redemptions -> Valid: {s.redemption_valid_rows}, "
-                f"Total Enriched: {s.enriched_redemption_rows}, "
-                f"Orphans: {s.orphan_redemption_rows}"
-            )
+        for summary in run_demo(clean_state=True):
+            _print_summary(summary)
+        return
+
+    if not args.members and not args.redemptions:
+        summary = run_landing_batch(feed_date=args.feed_date)
+        _print_summary(summary)
         return
 
     summary = run_daily_batch(

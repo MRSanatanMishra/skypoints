@@ -8,7 +8,9 @@ venv/
 .coverage
 htmlcov/
 
-# Local Lakehouse / Spark outputs (keep data/sample tracked)
+# Local Lakehouse / Spark outputs (keep landing README & initial archived fixtures tracked)
+data/landing/*
+!data/landing/README.md
 data/bronze/
 data/silver/
 data/gold/

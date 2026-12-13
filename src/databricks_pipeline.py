@@ -19,6 +19,7 @@ from src.ingest.readers import (
     read_partner_csv,
     read_redemption_json,
 )
+from src.local_pipeline import archive_processed_files, discover_landing_files
 from src.transform.spark_transforms import merge_country_split_delta
 from src.utils.config import PROJECT_ROOT, load_country_mapping
 from src.validation.validators import (
@@ -245,20 +246,33 @@ def main() -> None:
         .getOrCreate()
     )
 
-    sample_dir = PROJECT_ROOT / "data" / "sample"
+    fixtures_dir = PROJECT_ROOT / "tests" / "fixtures"
     if args.demo or not args.feed_date:
         run_databricks_batch(
             spark,
             feed_date="2024-01-15",
-            member_files=[sample_dir / "members_day1.txt"],
-            redemption_files=[sample_dir / "redemptions_day1.json"],
+            member_files=[fixtures_dir / "members_day1.txt"],
+            redemption_files=[fixtures_dir / "redemptions_day1.json"],
         )
         run_databricks_batch(
             spark,
             feed_date="2024-01-16",
-            member_files=[sample_dir / "members_day2.txt"],
-            redemption_files=[sample_dir / "redemptions_day2.json"],
+            member_files=[fixtures_dir / "members_day2.txt"],
+            redemption_files=[fixtures_dir / "redemptions_day2.json"],
         )
+        return
+
+    if not args.members and not args.redemptions:
+        landing_dir = PROJECT_ROOT / "data" / "landing"
+        archive_dir = PROJECT_ROOT / "data" / "archive"
+        m_files, r_files = discover_landing_files(landing_dir)
+        run_databricks_batch(
+            spark,
+            feed_date=args.feed_date,
+            member_files=m_files,
+            redemption_files=r_files,
+        )
+        archive_processed_files(m_files + r_files, archive_dir, args.feed_date)
         return
 
     run_databricks_batch(
